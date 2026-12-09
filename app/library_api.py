@@ -1,16 +1,15 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from langgraph.checkpoint.postgres import PostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
-from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
 
 from app.agent.agent import build_agent
 from app.config.config import checkpoint_db_uri
-from app.core.database import get_db
+from app.core.database import check_database
 from app.core.jwt_security import secret_key
+from app.exception.handlers import register_exception_handlers
 from app.router.auth_router import router as auth_router
 from app.router.conversation_router import router as conversation_router
 
@@ -36,15 +35,12 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+register_exception_handlers(app)
 app.include_router(auth_router)
 app.include_router(conversation_router)
 
 
 @app.get("/health", tags=["Health"])
 def health():
-    try:
-        with get_db() as db:
-            db.execute(text("SELECT 1"))
-    except SQLAlchemyError as ex:
-        raise HTTPException(status_code=503, detail="Database unavailable.") from ex
+    check_database()
     return {"status": "ok"}

@@ -2,8 +2,7 @@ from typing import Literal
 from uuid import UUID
 
 from app.core.database import get_db
-from app.model.loan_action import LoanAction
-from app.model.models import BookStatus
+from app.model.models import BookStatus, LoanAction
 from app.repo import book_repo
 
 LoanOperation = Literal["borrow", "return"]

@@ -13,8 +13,7 @@ from app.agent.agent import build_agent
 from app.config.config import database_url
 from app.core.database import get_db, get_engine
 from app.library_api import app
-from app.model.loan_action import LoanAction
-from app.model.models import Book, BookStatus, User
+from app.model.models import Book, BookStatus, LoanAction, User
 from app.service.book_service import apply_loan_action
 from app.service.conversation_service import lock_conversation
 from app.setup_checkpoints import setup_checkpoints

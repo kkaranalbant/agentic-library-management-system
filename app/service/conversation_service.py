@@ -1,4 +1,3 @@
-import logging
 from contextlib import contextmanager
 from uuid import UUID
 
@@ -10,11 +9,15 @@ from app.exception.conversation_exceptions import (
     ConversationNotFound,
     ConversationServiceError,
 )
-from app.model.conversation import Conversation
+from app.model.models import Conversation
 from app.repo import conversation_repo
-from app.schema.conversation_schemas import ConversationResponse
-
-logger = logging.getLogger(__name__)
+from app.schema.conversation_schemas import (
+    ApprovalRequest,
+    ChatMessage,
+    ChatResponse,
+    ConversationResponse,
+)
+from app.service import agent_service
 
 
 def create_conversation(user_id: int, title: str = "New conversation") -> ConversationResponse:
@@ -28,7 +31,6 @@ def create_conversation(user_id: int, title: str = "New conversation") -> Conver
             db.commit()
             return response
     except SQLAlchemyError as ex:
-        logger.exception("Conversation creation failed")
         raise ConversationServiceError("Unable to create conversation.") from ex
 
 
@@ -40,7 +42,6 @@ def get_user_conversation(user_id: int, conversation_id: UUID) -> ConversationRe
                 raise ConversationNotFound("Conversation not found.")
             return ConversationResponse.model_validate(conversation)
     except SQLAlchemyError as ex:
-        logger.exception("Conversation lookup failed")
         raise ConversationServiceError("Unable to load conversation.") from ex
 
 
@@ -52,7 +53,6 @@ def get_user_conversations(user_id: int) -> list[ConversationResponse]:
                 for c in conversation_repo.get_user_conversations(db, user_id)
             ]
     except SQLAlchemyError as ex:
-        logger.exception("Conversation listing failed")
         raise ConversationServiceError("Unable to list conversations.") from ex
 
 
@@ -72,3 +72,39 @@ def lock_conversation(user_id: int, conversation_id: UUID):
         if conversation is None:
             raise ConversationNotFound("Conversation not found.")
         yield
+
+
+@contextmanager
+def agent_operation():
+    try:
+        yield
+    except ConversationServiceError:
+        raise
+    except Exception as ex:
+        raise ConversationServiceError("Conversation agent operation failed.") from ex
+
+
+def run_turn(
+    agent,
+    user_id: int,
+    conversation_id: UUID,
+    *,
+    message: str | None = None,
+    approval: ApprovalRequest | None = None,
+) -> ChatResponse:
+    with agent_operation(), lock_conversation(user_id, conversation_id):
+        return agent_service.run_turn(
+            agent, user_id, conversation_id, message=message, approval=approval
+        )
+
+
+def get_status(agent, user_id: int, conversation_id: UUID) -> ChatResponse:
+    get_user_conversation(user_id, conversation_id)
+    with agent_operation():
+        return agent_service.get_status(agent, conversation_id)
+
+
+def get_history(agent, user_id: int, conversation_id: UUID) -> list[ChatMessage]:
+    get_user_conversation(user_id, conversation_id)
+    with agent_operation():
+        return agent_service.get_history(agent, conversation_id)

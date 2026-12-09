@@ -7,7 +7,6 @@ from app.agent.agent import public_answer
 from app.agent.custom_context import UserContext
 from app.exception.conversation_exceptions import ConversationConflict
 from app.schema.conversation_schemas import ApprovalRequest, ChatMessage, ChatResponse, LoanApproval
-from app.service import conversation_service
 
 
 def thread_config(conversation_id: UUID) -> dict:
@@ -47,32 +46,29 @@ def run_turn(
     message: str | None = None,
     approval: ApprovalRequest | None = None,
 ) -> ChatResponse:
-    with conversation_service.lock_conversation(user_id, conversation_id):
-        config = thread_config(conversation_id)
-        snapshot = agent.get_state(config)
-        graph_input = None
-        if approval is not None:
-            if not snapshot.interrupts or snapshot.interrupts[0].id != approval.approval_id:
-                raise ConversationConflict("This approval is no longer pending.")
-            graph_input = Command(resume={approval.approval_id: approval.decision})
-        elif message is not None:
-            if snapshot.next or snapshot.interrupts:
-                raise ConversationConflict("Resolve the pending turn before sending a new message.")
-            graph_input = {"messages": [HumanMessage(content=message)]}
-        elif not snapshot.next or snapshot.interrupts:
-            raise ConversationConflict("There is no failed turn to retry.")
+    config = thread_config(conversation_id)
+    snapshot = agent.get_state(config)
+    graph_input = None
+    if approval is not None:
+        if not snapshot.interrupts or snapshot.interrupts[0].id != approval.approval_id:
+            raise ConversationConflict("This approval is no longer pending.")
+        graph_input = Command(resume={approval.approval_id: approval.decision})
+    elif message is not None:
+        if snapshot.next or snapshot.interrupts:
+            raise ConversationConflict("Resolve the pending turn before sending a new message.")
+        graph_input = {"messages": [HumanMessage(content=message)]}
+    elif not snapshot.next or snapshot.interrupts:
+        raise ConversationConflict("There is no failed turn to retry.")
 
-        agent.invoke(graph_input, config=config, context=UserContext(user_id), durability="sync")
-        return thread_response(agent.get_state(config), conversation_id)
+    agent.invoke(graph_input, config=config, context=UserContext(user_id), durability="sync")
+    return thread_response(agent.get_state(config), conversation_id)
 
 
-def get_status(agent, user_id: int, conversation_id: UUID) -> ChatResponse:
-    conversation_service.get_user_conversation(user_id, conversation_id)
+def get_status(agent, conversation_id: UUID) -> ChatResponse:
     return thread_response(agent.get_state(thread_config(conversation_id)), conversation_id)
 
 
-def get_history(agent, user_id: int, conversation_id: UUID) -> list[ChatMessage]:
-    conversation_service.get_user_conversation(user_id, conversation_id)
+def get_history(agent, conversation_id: UUID) -> list[ChatMessage]:
     snapshot = agent.get_state(thread_config(conversation_id))
     history = []
     for message in snapshot.values.get("messages", []):

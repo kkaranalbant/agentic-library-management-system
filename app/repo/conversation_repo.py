@@ -3,7 +3,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.model.conversation import Conversation
+from app.model.models import Conversation
 
 
 def add_conversation(db: Session, conversation: Conversation) -> None:

@@ -1,8 +1,8 @@
 from argon2 import PasswordHasher
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.core.database import get_db
-from app.exception.exceptions import UserException
+from app.exception.exceptions import AuthenticationUnavailable, UsernameAlreadyRegistered
 from app.model.models import User
 from app.repo import user_repo
 from app.schema.auth_schemas import CurrentUser
@@ -20,5 +20,7 @@ def register_user(request: UserRegisterRequest) -> CurrentUser:
             return CurrentUser(id=user.id, username=user.username)
     except IntegrityError as ex:
         if getattr(ex.orig, "sqlstate", None) == "23505":
-            raise UserException("Username is already registered.") from ex
-        raise
+            raise UsernameAlreadyRegistered("Username is already registered.") from ex
+        raise AuthenticationUnavailable() from ex
+    except SQLAlchemyError as ex:
+        raise AuthenticationUnavailable() from ex

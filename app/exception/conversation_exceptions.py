@@ -1,10 +1,10 @@
-class ConversationNotFound(Exception):
-    pass
-
-
 class ConversationServiceError(Exception):
     pass
 
 
-class ConversationConflict(Exception):
+class ConversationNotFound(ConversationServiceError):
+    pass
+
+
+class ConversationConflict(ConversationServiceError):
     pass
